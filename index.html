@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f8">
+  <title>Statele — USA States Word Game</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #17212b;
+      background: #f6f7f8;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    main {
+      width: min(100%, 38rem);
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      border-bottom: 1px solid #d9dee4;
+      padding-bottom: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+
+    h1 { margin: 0; font-size: clamp(2rem, 8vw, 2.8rem); letter-spacing: -0.06em; }
+    header p { margin: 0.4rem 0 0; color: #536171; }
+
+    .instructions, .game {
+      border: 1px solid #d9dee4;
+      border-radius: 0.8rem;
+      background: #fff;
+      padding: 1.25rem;
+    }
+
+    .instructions { margin-bottom: 1rem; color: #394858; line-height: 1.5; }
+    .instructions p { margin: 0; }
+    .instructions p + p { margin-top: 0.45rem; }
+    .length { color: #17212b; font-weight: 700; }
+
+    #board {
+      display: grid;
+      gap: 0.4rem;
+      width: min(100%, 31rem);
+      margin: 0 auto 1.25rem;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: repeat(var(--letters), minmax(0, 1fr));
+      gap: 0.35rem;
+    }
+
+    .tile {
+      aspect-ratio: 1;
+      display: grid;
+      place-items: center;
+      border: 2px solid #cbd2d9;
+      border-radius: 0.25rem;
+      font-weight: 750;
+      font-size: clamp(0.7rem, 4vw, 1.2rem);
+      text-transform: uppercase;
+    }
+
+    .tile.correct { background: #38865b; border-color: #38865b; color: white; }
+    .tile.present { background: #c99a27; border-color: #c99a27; color: white; }
+    .tile.absent { background: #64707b; border-color: #64707b; color: white; }
+
+    form { display: flex; gap: 0.6rem; }
+    input, button { font: inherit; }
+    input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid #aeb8c2;
+      border-radius: 0.4rem;
+      padding: 0.7rem 0.8rem;
+      text-transform: capitalize;
+    }
+
+    button {
+      border: 0;
+      border-radius: 0.4rem;
+      background: #185abd;
+      color: #fff;
+      font-weight: 650;
+      padding: 0.7rem 1rem;
+      cursor: pointer;
+    }
+
+    button:hover { background: #124894; }
+    button:focus-visible, input:focus-visible { outline: 3px solid #8bb9ff; outline-offset: 2px; }
+    button:disabled, input:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    #message { min-height: 1.5rem; margin: 0.9rem 0 0; text-align: center; color: #394858; }
+    #restart { display: block; margin: 0.75rem auto 0; }
+    [hidden] { display: none !important; }
+
+    @media (max-width: 420px) {
+      body { padding: 1rem 0.65rem; }
+      .instructions, .game { padding: 0.85rem; }
+      form { flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Statele</h1>
+      <p>Guess the U.S. state in six tries.</p>
+    </header>
+
+    <section class="instructions" aria-label="How to play">
+      <p>Enter a state with <span class="length" id="length"></span> letters. Spaces and punctuation don't count.</p>
+      <p>Green means the letter is in the right spot; gold means it belongs somewhere else; gray means it isn't in the answer.</p>
+    </section>
+
+    <section class="game" aria-label="Statele game">
+      <div id="board" aria-label="Guess board"></div>
+      <form id="guess-form">
+        <label for="guess" hidden>Your state guess</label>
+        <input id="guess" type="text" autocomplete="off" autocapitalize="words" placeholder="Type a state name" required>
+        <button type="submit">Guess</button>
+      </form>
+      <p id="message" role="status" aria-live="polite"></p>
+      <button id="restart" type="button" hidden>Play again</button>
+    </section>
+  </main>
+
+  <script>
+    const states = [
+      "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado",
+      "Connecticut", "Delaware", "Florida", "Georgia", "Hawaii", "Idaho",
+      "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana",
+      "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota",
+      "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada",
+      "New Hampshire", "New Jersey", "New Mexico", "New York",
+      "North Carolina", "North Dakota", "Ohio", "Oklahoma", "Oregon",
+      "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota",
+      "Tennessee", "Texas", "Utah", "Vermont", "Virginia", "Washington",
+      "West Virginia", "Wisconsin", "Wyoming"
+    ];
+
+    const normalize = (text) => text.toUpperCase().replace(/[^A-Z]/g, "");
+    const stateByLetters = new Map(states.map((state) => [normalize(state), state]));
+    const board = document.querySelector("#board");
+    const form = document.querySelector("#guess-form");
+    const input = document.querySelector("#guess");
+    const message = document.querySelector("#message");
+    const lengthLabel = document.querySelector("#length");
+    const restart = document.querySelector("#restart");
+    const maxGuesses = 6;
+    let answer;
+    let guesses = 0;
+    let finished = false;
+
+    function startGame() {
+      answer = normalize(states[Math.floor(Math.random() * states.length)]);
+      guesses = 0;
+      finished = false;
+      lengthLabel.textContent = answer.length;
+      board.replaceChildren();
+      board.style.setProperty("--letters", answer.length);
+
+      for (let rowIndex = 0; rowIndex < maxGuesses; rowIndex += 1) {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.setAttribute("aria-label", `Guess ${rowIndex + 1}`);
+        for (let letterIndex = 0; letterIndex < answer.length; letterIndex += 1) {
+          const tile = document.createElement("span");
+          tile.className = "tile";
+          row.append(tile);
+        }
+        board.append(row);
+      }
+
+      input.value = "";
+      input.disabled = false;
+      form.querySelector("button").disabled = false;
+      message.textContent = "";
+      restart.hidden = true;
+      input.focus();
+    }
+
+    function scoreGuess(guess) {
+      const result = Array(answer.length).fill("absent");
+      const remaining = {};
+
+      for (let index = 0; index < answer.length; index += 1) {
+        if (guess[index] === answer[index]) {
+          result[index] = "correct";
+        } else {
+          remaining[answer[index]] = (remaining[answer[index]] || 0) + 1;
+        }
+      }
+
+      for (let index = 0; index < guess.length; index += 1) {
+        if (result[index] === "correct") continue;
+        if (remaining[guess[index]] > 0) {
+          result[index] = "present";
+          remaining[guess[index]] -= 1;
+        }
+      }
+      return result;
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (finished) return;
+
+      const guess = normalize(input.value);
+      if (!stateByLetters.has(guess)) {
+        message.textContent = "Enter the full name of a U.S. state.";
+        input.focus();
+        return;
+      }
+      if (guess.length !== answer.length) {
+        message.textContent = `This answer has ${answer.length} letters. Try a state with the same number.`;
+        input.focus();
+        return;
+      }
+
+      const row = board.children[guesses];
+      const result = scoreGuess(guess);
+      [...row.children].forEach((tile, index) => {
+        tile.textContent = guess[index];
+        tile.classList.add(result[index]);
+      });
+      guesses += 1;
+      input.value = "";
+
+      if (guess === answer) {
+        message.textContent = `You got it: ${stateByLetters.get(answer)}!`;
+        finished = true;
+      } else if (guesses === maxGuesses) {
+        message.textContent = `The answer was ${stateByLetters.get(answer)}.`;
+        finished = true;
+      } else {
+        message.textContent = `${maxGuesses - guesses} ${maxGuesses - guesses === 1 ? "guess" : "guesses"} left.`;
+        input.focus();
+      }
+
+      if (finished) {
+        input.disabled = true;
+        form.querySelector("button").disabled = true;
+        restart.hidden = false;
+        restart.focus();
+      }
+    });
+
+    restart.addEventListener("click", startGame);
+    startGame();
+  </script>
+</body>
+</html>
