@@ -1,2 +1,2 @@
 # USA-states-wordle-game
-A wordle-style game for USA states.
+Just a beginner wordle game, but with only the states in America!
